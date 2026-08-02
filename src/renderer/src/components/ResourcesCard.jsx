@@ -47,7 +47,7 @@ function ActionBtn({ label, color, onClick }) {
 }
 
 function ResourcesCard() {
-  const { resources, setResources } = useAppContext()
+  const { resources, setResources, setActiveDoc } = useAppContext()
   const [openModal, setOpenModal] = useState(false)
   const [search, setSearch]       = useState('')
   const navigate = useNavigate()
@@ -64,7 +64,18 @@ function ResourcesCard() {
 
   const removeResource = (index) => setResources(prev => prev.filter((_, i) => i !== index))
 
-  const openResource   = async (resource) => { try { await window.api.openFile(resource.path) } catch (err) { console.error(err) } }
+  const VIEWABLE_TYPES = new Set(['pdf', 'pptx', 'docx', 'image'])
+
+  const openResource = async (resource) => {
+    // Anything FocusOS has its own viewer for must render inside the app —
+    // never hand off to an OS default handler (e.g. Word, Photos, a PDF app).
+    if (VIEWABLE_TYPES.has(resource.type)) {
+      setActiveDoc(resource)
+      navigate('/workspace')
+      return
+    }
+    try { await window.api.openFile(resource.path) } catch (err) { console.error(err) }
+  }
   const launchApp      = async (resource) => { try { await window.api.launchApp(resource.path) } catch (err) { console.error(err) } }
 
   const filtered = resources.filter(r => r.name.toLowerCase().includes(search.toLowerCase()))

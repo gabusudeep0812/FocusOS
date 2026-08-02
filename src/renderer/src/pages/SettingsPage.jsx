@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import Sidebar from '../components/Sidebar'
 import Header from '../components/Header'
+import FocusGuardianSetupModal from '../components/FocusGuardianSetupModal'
 
 const SETTINGS = [
   {
@@ -28,6 +30,13 @@ const SETTINGS = [
 ]
 
 function SettingsPage() {
+  const [pinConfigured, setPinConfigured] = useState(false)
+  const [showPinModal, setShowPinModal] = useState(false)
+
+  useEffect(() => {
+    window.api.hasFocusGuardianPin().then(setPinConfigured)
+  }, [])
+
   return (
     <div style={{ display: 'flex', height: '100vh', background: '#0B1220', overflow: 'hidden' }}>
       <Sidebar />
@@ -35,6 +44,35 @@ function SettingsPage() {
         <Header title="Settings" subtitle="Configure your FocusOS workspace" />
         <div style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}>
           <h1 style={{ color: '#F8FAFC', fontSize: '24px', fontWeight: '800', margin: '0 0 24px', letterSpacing: '-0.02em' }}>Settings</h1>
+
+          <div style={{ marginBottom: 20, maxWidth: 580 }}>
+            <p style={{ color: '#334155', fontSize: '10.5px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Focus Guardian</p>
+            <div style={{ background: '#111827', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, overflow: 'hidden' }}>
+              <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '13px 18px',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span style={{ fontSize: '16px' }}>🛡️</span>
+                  <span style={{ color: '#e2e8f0', fontSize: '13.5px' }}>App Lock PIN</span>
+                </div>
+                {pinConfigured ? (
+                  <span style={{ color: '#22C55E', fontSize: '13px', fontWeight: '500' }}>Enabled</span>
+                ) : (
+                  <button
+                    onClick={() => setShowPinModal(true)}
+                    style={{
+                      background: '#3B82F6', border: 'none', borderRadius: 8,
+                      padding: '6px 14px', color: '#F8FAFC', fontSize: '12.5px', fontWeight: '600',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Set Up PIN
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
 
           {SETTINGS.map((group) => (
             <div key={group.section} style={{ marginBottom: 20, maxWidth: 580 }}>
@@ -66,6 +104,12 @@ function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <FocusGuardianSetupModal
+        open={showPinModal}
+        onClose={() => setShowPinModal(false)}
+        onSaved={() => setPinConfigured(true)}
+      />
     </div>
   )
 }

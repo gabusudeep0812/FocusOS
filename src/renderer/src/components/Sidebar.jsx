@@ -1,11 +1,12 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, FolderOpen, Cpu, BookOpen, Settings } from 'lucide-react'
+import { LayoutDashboard, FolderOpen, Cpu, BookOpen, ShieldAlert, Settings } from 'lucide-react'
 
 const NAV = [
   { icon: LayoutDashboard, label: 'Dashboard',    path: '/' },
   { icon: FolderOpen,      label: 'Study Folder', path: '/folder' },
   { icon: Cpu,             label: 'AI Workspace', path: '/workspace' },
   { icon: BookOpen,        label: 'Notes',        path: '/notes' },
+  { icon: ShieldAlert,     label: 'Focus Guard',  path: '/guard' },
   { icon: Settings,        label: 'Settings',     path: '/settings' },
 ]
 

@@ -143,6 +143,20 @@ function Shape({ shape, scale }) {
     return <div style={{ ...pos, ...fillToStyle(shape.fill) }} />
   }
 
+  if (shape.type === 'placeholder') {
+    return (
+      <div style={{
+        ...pos,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(0,0,0,0.04)', border: '1px dashed rgba(0,0,0,0.25)',
+        color: '#666', textAlign: 'center', padding: 8, boxSizing: 'border-box',
+        fontSize: Math.max(9, 14 * EMU_PER_PT * scale),
+      }}>
+        {shape.label}
+      </div>
+    )
+  }
+
   if (shape.type === 'table') {
     return (
       <div style={{ ...pos, overflow: 'visible' }}>

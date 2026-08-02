@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppContext } from '../context/AppContext'
 
@@ -9,6 +9,8 @@ import ImageViewer  from '../components/ImageViewer'
 import AIInsightsPanel, { LoadingStages } from '../components/AIInsightsPanel'
 import FloatingAI   from '../components/FloatingAI'
 import FocusModeCard from '../components/FocusModeCard'
+import FocusGuardBlockModal from '../components/FocusGuardBlockModal'
+import FocusGuardianVerifyModal from '../components/FocusGuardianVerifyModal'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function resolveType(resource) {
@@ -106,10 +108,39 @@ function FocusWorkspace() {
   const [sidebarOpen, setSidebarOpen]   = useState(true)
   const [folderFiles, setFolderFiles]   = useState(null)
   const [search, setSearch]             = useState('')
+  const [violationApp, setViolationApp] = useState(null)
+  const [endSessionOpen, setEndSessionOpen] = useState(false)
+  const [showInsights, setShowInsights] = useState(false)
   const stageTimers = useRef([])
 
-  const openDocument = async (resource) => {
-    if (activeDoc?.path === resource.path) return
+  useEffect(() => {
+    window.api.startFocusGuardService()
+    window.api.startWebsiteGuardService()
+    const unsubscribe = window.api.onFocusGuardViolation((data) => {
+      console.log('[FocusGuard] Blocked application detected:', data.name)
+      setViolationApp(data.name)
+    })
+    return () => {
+      window.api.stopFocusGuardService()
+      window.api.stopWebsiteGuardService()
+      unsubscribe?.()
+    }
+  }, [])
+
+  const handleReturnToStudy = async () => {
+    setViolationApp(null)
+    await window.api.dismissFocusGuardAlert()
+  }
+
+  const handleEndFocusSessionEnded = async () => {
+    setEndSessionOpen(false)
+    setViolationApp(null)
+    await window.api.dismissFocusGuardAlert()
+    navigate('/')
+  }
+
+  const openDocument = async (resource, force = false) => {
+    if (!force && activeDoc?.path === resource.path) return
     const type = resolveType(resource)
     if (type === 'unknown') return
     stageTimers.current.forEach(clearTimeout)
@@ -127,9 +158,24 @@ function FocusWorkspace() {
         setLoadStage(4); setAnalysis(result.analysis || null)
         setSlides(result.slides || null); setDocHtml(result.html || null)
         setDocStatus('ready')
-      } else { setDocStatus('error') }
-    } catch (err) { stageTimers.current.forEach(clearTimeout); console.error(err); setDocStatus('error') }
+      } else {
+        console.error('[FocusOS] Document processing failed for', resource.path, '—', result.error)
+        setDocStatus('error')
+      }
+    } catch (err) {
+      stageTimers.current.forEach(clearTimeout)
+      console.error('[FocusOS] Document processing threw for', resource.path, '—', err)
+      setDocStatus('error')
+    }
   }
+
+  // If a document was selected before navigating here (e.g. "Open" on a
+  // resource card), process it immediately instead of showing a blank
+  // workspace until the user clicks it again in the sidebar.
+  useEffect(() => {
+    if (activeDoc && docStatus === 'idle') openDocument(activeDoc, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const openFolder = async (resource) => {
     try {
@@ -292,6 +338,22 @@ function FocusWorkspace() {
               <span style={{ color: '#f87171', fontSize: '11px', fontWeight: '600' }}>⚠ Error loading document</span>
             </div>
           )}
+
+          {/* AI Insights toggle */}
+          <button
+            onClick={() => setShowInsights((v) => !v)}
+            title="Toggle AI Insights panel"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
+              padding: '5px 12px', borderRadius: 100, cursor: 'pointer',
+              border: showInsights ? '1px solid rgba(59,130,246,0.35)' : '1px solid rgba(255,255,255,0.08)',
+              background: showInsights ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.04)',
+              color: showInsights ? '#93c5fd' : '#94A3B8',
+              fontSize: '11px', fontWeight: '600', transition: 'all 0.12s',
+            }}
+          >
+            🤖 AI Insights
+          </button>
         </div>
 
         {/* Viewer + AI panel */}
@@ -307,17 +369,33 @@ function FocusWorkspace() {
             />
           </div>
 
-          <AIInsightsPanel
-            analysis={analysis}
-            status={docStatus}
-            loadStage={loadStage}
-            docTitle={analysis?.title || activeDoc?.name}
-            docSubject={analysis?.subject}
-          />
+          {showInsights && (
+            <AIInsightsPanel
+              analysis={analysis}
+              status={docStatus}
+              loadStage={loadStage}
+              docTitle={analysis?.title || activeDoc?.name}
+              docSubject={analysis?.subject}
+            />
+          )}
         </div>
       </div>
 
       <FloatingAI docReady={docStatus === 'ready'} analysis={analysis} currentSlide={currentSlide} />
+
+      {violationApp && (
+        <FocusGuardBlockModal
+          appName={violationApp}
+          onReturnToStudy={handleReturnToStudy}
+          onEndSession={() => setEndSessionOpen(true)}
+        />
+      )}
+
+      <FocusGuardianVerifyModal
+        open={endSessionOpen}
+        onClose={() => setEndSessionOpen(false)}
+        onVerified={handleEndFocusSessionEnded}
+      />
     </div>
   )
 }

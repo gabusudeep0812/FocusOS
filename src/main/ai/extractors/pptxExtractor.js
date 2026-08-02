@@ -317,8 +317,13 @@ async function parseShapes(slideXml, rels, zip, tc) {
       const firstRowBold = tblPrM && /firstRow="1"/.test(tblPrM[1])
 
       shapes.push({ type: 'table', ...xfrm, rows, firstRowBold: !!firstRowBold })
+    } else {
+      // Chart, SmartArt, or other embedded graphic we don't fully parse.
+      // Show a labeled placeholder in its place instead of silently
+      // dropping it, so its position on the slide is still visible.
+      const isChart = /<c:chart\b/.test(fXml)
+      shapes.push({ type: 'placeholder', ...xfrm, label: isChart ? '📊 Chart' : '🗂 Embedded Object' })
     }
-    // Charts: fall through as empty frame — we skip chart XML parsing for now
   }
 
   return shapes
@@ -361,6 +366,81 @@ async function parseMasterBackground(zip, tc) {
   } catch { return null }
 }
 
+// ── Fallback for legacy .ppt (binary) or corrupted files ─────────────────────
+// Legacy .ppt files use the old OLE Compound File binary format, not a zip —
+// we don't have a full binary parser for that format. Rather than failing to
+// open the file at all, we recover whatever readable text we can find and
+// present it as slides, so the user still sees the closest possible
+// representation of their content instead of an error.
+
+function scrapeReadableText(buffer) {
+  const seen = new Set()
+  const texts = []
+
+  const addRun = (run) => {
+    const cleaned = run.replace(/\s+/g, ' ').trim()
+    if (cleaned.length >= 4 && /[a-zA-Z0-9]/.test(cleaned) && !seen.has(cleaned)) {
+      seen.add(cleaned)
+      texts.push(cleaned)
+    }
+  }
+
+  // Legacy binary Office formats store text primarily as UTF-16LE.
+  const utf16 = buffer.toString('utf16le')
+  for (const run of utf16.match(/[\x20-\x7E]{4,}/g) || []) addRun(run)
+
+  // Fallback: some runs may be plain ASCII/Latin1 encoded.
+  const latin1 = buffer.toString('latin1')
+  for (const run of latin1.match(/[\x20-\x7E]{6,}/g) || []) addRun(run)
+
+  return texts
+}
+
+function buildFallbackSlides(recoveredTexts, widthEMU, heightEMU, reason) {
+  const LINES_PER_SLIDE = 12
+  const chunks = []
+  for (let i = 0; i < recoveredTexts.length; i += LINES_PER_SLIDE) {
+    chunks.push(recoveredTexts.slice(i, i + LINES_PER_SLIDE))
+  }
+  if (chunks.length === 0) chunks.push([])
+
+  return chunks.map((lines, i) => {
+    const titleText = i === 0 ? 'Recovered Content' : `Recovered Content (continued)`
+    const titlePara = {
+      runs: [{ text: titleText, fontSize: 28, bold: true, italic: false, underline: false, color: '#111111', fontFace: null }],
+      align: 'left',
+      lineBreak: false,
+    }
+    const bodyParagraphs = lines.length
+      ? lines.map((line) => ({
+          runs: [{ text: line, fontSize: 18, bold: false, italic: false, underline: false, color: '#222222', fontFace: null }],
+          align: 'left',
+          lineBreak: false,
+        }))
+      : [{
+          runs: [{ text: 'No readable text could be recovered from this slide.', fontSize: 16, bold: false, italic: true, underline: false, color: '#888888', fontFace: null }],
+          align: 'left',
+          lineBreak: false,
+        }]
+
+    return {
+      slideNumber: i + 1,
+      title: titleText,
+      content: lines,
+      background: { type: 'solid', color: '#ffffff' },
+      shapes: [
+        { type: 'text', x: 457200, y: 274638, cx: widthEMU - 914400, cy: 700000, rot: 0, paragraphs: [titlePara], fill: null, anchor: 't', wrap: true, isTitle: true, isBody: false },
+        { type: 'text', x: 457200, y: 1150000, cx: widthEMU - 914400, cy: heightEMU - 1500000, rot: 0, paragraphs: bodyParagraphs, fill: null, anchor: 't', wrap: true, isTitle: false, isBody: true },
+      ],
+      notes: '',
+      widthEMU,
+      heightEMU,
+      themeColors: {},
+      parseError: reason,
+    }
+  })
+}
+
 async function parseNotes(zip, slideIndex) {
   const notesPath = `ppt/notesSlides/notesSlide${slideIndex}.xml`
   if (!zip.files[notesPath]) return ''
@@ -378,10 +458,36 @@ async function parseNotes(zip, slideIndex) {
 
 export async function extractPPTXSlides(filePath) {
   const buffer = fs.readFileSync(filePath)
-  const zip = await JSZip.loadAsync(buffer)
 
-  // Slide dimensions
+  // Slide dimensions (also used as the fallback canvas size below)
   let widthEMU = 9144000, heightEMU = 6858000
+
+  // Modern .pptx is a zip archive (starts with the "PK" signature). A legacy
+  // .ppt file uses the old OLE binary format and isn't a zip at all — rather
+  // than throwing and failing to open, recover what text we can.
+  const isZip = buffer.length >= 2 && buffer[0] === 0x50 && buffer[1] === 0x4b
+  if (!isZip) {
+    console.warn('[PPTX] Not a modern .pptx container (legacy binary .ppt?) — falling back to best-effort text recovery for', filePath)
+    return buildFallbackSlides(
+      scrapeReadableText(buffer),
+      widthEMU,
+      heightEMU,
+      'This is a legacy .ppt file. Full slide layout isn’t supported for this format, so the recovered text is shown instead.'
+    )
+  }
+
+  let zip
+  try {
+    zip = await JSZip.loadAsync(buffer)
+  } catch (err) {
+    console.warn('[PPTX] Failed to parse as a valid PowerPoint archive:', err.message, '— falling back to best-effort text recovery for', filePath)
+    return buildFallbackSlides(
+      scrapeReadableText(buffer),
+      widthEMU,
+      heightEMU,
+      'This file could not be parsed as a valid PowerPoint document, so the recovered text is shown instead.'
+    )
+  }
   if (zip.files['ppt/presentation.xml']) {
     const presXml = await zip.files['ppt/presentation.xml'].async('text')
     const szM = presXml.match(/<p:sldSz\s+cx="(\d+)"\s+cy="(\d+)"/)

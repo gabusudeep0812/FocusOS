@@ -8,9 +8,21 @@ import icon from '../../resources/icon.png?asset'
 
 import { processDocument, loadPDF, askCurrentPDF } from './ai/aiService.js'
 import { getDocumentType } from './ai/documentEngine.js'
+import { hasFocusGuardianPin, setFocusGuardianPin, verifyFocusGuardianPin } from './focusGuardian.js'
+import {
+  getFocusGuardLists,
+  addBlockedApp,
+  removeBlockedApp,
+  addBlockedWebsite,
+  removeBlockedWebsite,
+} from './focusGuard.js'
+import { startFocusGuardService, stopFocusGuardService, clearFocusGuardAlert } from './focusGuardService.js'
+import { startWebsiteGuardService, stopWebsiteGuardService } from './websiteGuardService.js'
+
+let mainWindow = null
 
 function createWindow() {
-  const mainWindow = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1400,
     height: 860,
     show: false,
@@ -186,6 +198,66 @@ app.whenReady().then(() => {
     }
   })
 
+  // ── Focus Guardian (PIN) ──────────────────────────────────────────────────
+  ipcMain.handle('focus-guardian-has-pin', () => {
+    return hasFocusGuardianPin()
+  })
+
+  ipcMain.handle('focus-guardian-set-pin', (_, pin) => {
+    return setFocusGuardianPin(pin)
+  })
+
+  ipcMain.handle('focus-guardian-verify-pin', (_, pin) => {
+    return { success: verifyFocusGuardianPin(pin) }
+  })
+
+  // ── Focus Guard (blocked apps / websites lists) ──────────────────────────
+  ipcMain.handle('focus-guard-get-lists', () => {
+    return getFocusGuardLists()
+  })
+
+  ipcMain.handle('focus-guard-add-app', (_, name) => {
+    return addBlockedApp(name)
+  })
+
+  ipcMain.handle('focus-guard-remove-app', (_, name) => {
+    return removeBlockedApp(name)
+  })
+
+  ipcMain.handle('focus-guard-add-website', (_, url) => {
+    return addBlockedWebsite(url)
+  })
+
+  ipcMain.handle('focus-guard-remove-website', (_, url) => {
+    return removeBlockedWebsite(url)
+  })
+
+  // ── Focus Guard Service (background process monitor) ────────────────────
+  ipcMain.handle('focus-guard-service-start', () => {
+    startFocusGuardService(mainWindow)
+    return { success: true }
+  })
+
+  ipcMain.handle('focus-guard-service-stop', () => {
+    stopFocusGuardService()
+    return { success: true }
+  })
+
+  ipcMain.handle('focus-guard-dismiss-alert', () => {
+    clearFocusGuardAlert()
+    return { success: true }
+  })
+
+  ipcMain.handle('website-guard-service-start', () => {
+    startWebsiteGuardService()
+    return { success: true }
+  })
+
+  ipcMain.handle('website-guard-service-stop', () => {
+    stopWebsiteGuardService()
+    return { success: true }
+  })
+
   createWindow()
 
   app.on('activate', () => {
@@ -194,5 +266,7 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
+  stopFocusGuardService()
+  stopWebsiteGuardService()
   if (process.platform !== 'darwin') app.quit()
 })

@@ -252,9 +252,11 @@ function FloatingAI({ docReady, analysis, currentSlide }) {
     setLoading(true)
     try {
       const result = await window.api.askAI(trimmed, currentSlide)
+      if (!result.success) console.error('[FocusOS] ask-ai failed:', result.error)
       const answer = result.success ? result.answer : 'AI is temporarily unavailable. Please try again.'
       setMessages(p => [...p, { role: 'ai', text: answer, time: timeStr() }])
-    } catch {
+    } catch (err) {
+      console.error('[FocusOS] ask-ai threw:', err)
       setMessages(p => [...p, { role: 'ai', text: 'Unable to connect to AI. Please check your connection and try again.', time: timeStr() }])
     }
     setLoading(false)

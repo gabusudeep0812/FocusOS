@@ -19,9 +19,7 @@ function Header({ title = 'Dashboard', subtitle = 'AI Powered Learning Workspace
 
       <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
         <button
-          style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '7px', borderRadius: '9px', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.12s' }}
-          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; e.currentTarget.style.color = '#94A3B8' }}
-          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#475569' }}
+          style={{ background: 'transparent', border: 'none', cursor: 'default', padding: '7px', borderRadius: '9px', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.12s' }}
         >
           <Bell size={17} />
         </button>
@@ -29,7 +27,7 @@ function Header({ title = 'Dashboard', subtitle = 'AI Powered Learning Workspace
           width: '34px', height: '34px', borderRadius: '50%',
           background: 'linear-gradient(135deg, #3B82F6, #7C3AED)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer', fontSize: '13px', fontWeight: '700', color: 'white',
+          cursor: 'default', fontSize: '13px', fontWeight: '700', color: 'white',
           boxShadow: '0 2px 8px rgba(59,130,246,0.3)',
           flexShrink: 0,
         }}>S</div>
